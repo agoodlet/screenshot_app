@@ -280,7 +280,7 @@ enum ScreenCapture {
         }
         GdiFlush()
         let buffer = PixelBuffer(width: w, height: h)
-        buffer.pixels.update(from: surface.bits, count: w * h)
+        withExtendedLifetime(surface) { buffer.pixels.update(from: surface.bits, count: w * h) }
         buffer.makeOpaque()
         return buffer
     }

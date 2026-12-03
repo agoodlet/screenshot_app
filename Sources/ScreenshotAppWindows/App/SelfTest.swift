@@ -174,7 +174,9 @@ enum SelfTest {
 
         // Undo everything returns to the original pixels.
         while model.canUndo { model.undo() }
-        check("undo all restores the screenshot", painter.renderFinal(model.annotations).pixels[1000] == image.pixels[1000])
+        let restored = painter.renderFinal(model.annotations)
+        check("undo all restores the screenshot", model.annotations.isEmpty && memcmp(restored.pixels, image.pixels, image.count * 4) == 0,
+              "\(model.annotations.count) annotation(s) left")
     }
 
     // MARK: Config + shortcuts
@@ -405,7 +407,7 @@ enum SelfTest {
         guard let surface = DIBSurface(width: w, height: h) else { return }
         PrintWindow(hwnd, surface.dc, UINT(PW_RENDERFULLCONTENT))
         let buffer = PixelBuffer(width: w, height: h)
-        buffer.pixels.update(from: surface.bits, count: w * h)
+        withExtendedLifetime(surface) { buffer.pixels.update(from: surface.bits, count: w * h) }
         buffer.makeOpaque()
         try? ImageExport.writePNG(buffer, scale: 1, to: url.windowsPath)
     }
