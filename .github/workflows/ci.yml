@@ -115,7 +115,22 @@ jobs:
           "Exit code: $code (0x{0:X8})" -f $code
           $report = Join-Path $out "report.txt"
           if (Test-Path $report) { Get-Content $report } else { "No report.txt (0xC0000135 means a DLL is missing)" }
+          $crash = Join-Path $out "crash.txt"
+          if (Test-Path $crash) { Get-Content $crash }
           if ($code -ne 0) { throw "Self-test failed" }
+
+      - name: Diagnose a self-test failure (debug build under cdb)
+        if: failure() && steps.package.outputs.zip != ''
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          swift build -c debug
+          $bin = swift build -c debug --show-bin-path
+          $cdb = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $cdb) { "cdb.exe not found"; exit 0 }
+          & $cdb.FullName -G -lines -y "$bin" -c "g; .ecxr; kn 40; q" "$bin\ScreenshotApp.exe" --self-test "$PWD\selftest-debug"
+          Get-Content selftest-debug\report.txt -ErrorAction SilentlyContinue
+          exit 0
 
       - name: Startup smoke test
         # Normal launch: must stay running (tray icon, hotkey) and create its config.
@@ -148,7 +163,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-self-test
-          path: selftest/
+          path: |
+            selftest/
+            selftest-debug/
           if-no-files-found: ignore
 
   release:

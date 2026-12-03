@@ -14,33 +14,47 @@ enum SelfTest {
     /// CI sessions without a usable clipboard downgrade the checks that need it.
     private static var clipboardWorks = false
 
+    private static var reportURL: URL?
+
     private static func check(_ name: String, _ ok: Bool, _ detail: String = "", required: Bool = true) {
         let status = ok ? "PASS" : (required ? "FAIL" : "WARN")
         if !ok && required { failures += 1 }
-        lines.append("\(status)  \(name)\(detail.isEmpty ? "" : " — \(detail)")")
+        append("\(status)  \(name)\(detail.isEmpty ? "" : " — \(detail)")")
     }
 
-    private static func note(_ text: String) { lines.append("INFO  \(text)") }
+    private static func note(_ text: String) { append("INFO  \(text)") }
+
+    /// Rewrites report.txt after every line, so a crash still leaves the last step on disk.
+    private static func append(_ line: String) {
+        lines.append(line)
+        guard let reportURL else { return }
+        try? (lines.joined(separator: "\n") + "\n").write(to: reportURL, atomically: false, encoding: .utf8)
+    }
 
     static func run(outputDirectory: String) -> Int32 {
         let dir = URL(fileURLWithPath: outputDirectory, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        reportURL = dir.appendingPathComponent("report.txt")
         note("exe: \(LoginItem.executablePath)")
         note("Windows \(windowsVersion), system DPI \(GetDpiForSystem()), primary \(GetSystemMetrics(SM_CXSCREEN))x\(GetSystemMetrics(SM_CYSCREEN))")
         let comctl = moduleVersionPath("comctl32.dll")
         check("Common Controls v6 (visual styles) via the embedded manifest", comctl.lowercased().contains("winsxs"), comctl, required: false)
 
         let image = syntheticImage(width: 480, height: 320)
+        note("-- testRendering")
         testRendering(image, dir: dir)
+        note("-- testConfig")
         testConfig(dir: dir)
+        note("-- testShortcuts")
         testShortcuts()
+        note("-- testClipboard")
         testClipboard(image)
+        note("-- testCapture")
         testCapture()
+        note("-- testWindows")
         testWindows(image, dir: dir)
 
-        lines.append(failures == 0 ? "RESULT: all required checks passed" : "RESULT: \(failures) required check(s) failed")
-        let report = lines.joined(separator: "\n") + "\n"
-        try? report.write(to: dir.appendingPathComponent("report.txt"), atomically: true, encoding: .utf8)
+        append(failures == 0 ? "RESULT: all required checks passed" : "RESULT: \(failures) required check(s) failed")
         return failures == 0 ? 0 : 1
     }
 

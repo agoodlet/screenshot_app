@@ -238,7 +238,7 @@ final class GpGraphics {
             // GDI+ dash lengths and offset are in multiples of the pen width.
             let w = max(width, 0.0001)
             let units = dash.map { REAL($0 / w) }
-            units.withUnsafeBufferPointer { GdipSetPenDashArray(pen, $0.baseAddress, INT($0.count)) }
+            _ = units.withUnsafeBufferPointer { GdipSetPenDashArray(pen, $0.baseAddress, INT($0.count)) }
             GdipSetPenDashOffset(pen, REAL(dashOffset / w))
         }
         body(pen)

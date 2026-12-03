@@ -2,6 +2,15 @@ import Foundation
 import ScreenshotCore
 import WinSDK
 
+let arguments = CommandLine.arguments
+let selfTestDirectory: String? = arguments.firstIndex(of: "--self-test").map {
+    $0 + 1 < arguments.count ? arguments[$0 + 1] : "."
+}
+if let selfTestDirectory {
+    try? FileManager.default.createDirectory(atPath: selfTestDirectory, withIntermediateDirectories: true)
+    CrashLog.install(writingTo: selfTestDirectory + "\\crash.txt")
+}
+
 // Physical pixels everywhere: captures are 1:1 and each window scales itself
 // per monitor (WM_DPICHANGED).
 SetProcessDpiAwarenessContext(Win32.dpiAwarenessPerMonitorV2)
@@ -17,11 +26,9 @@ guard GdiPlus.startup() else {
 AppIcon.large = AppIconFactory.appIcon(size: Int(GetSystemMetrics(SM_CXICON)))
 AppIcon.small = AppIconFactory.appIcon(size: Int(GetSystemMetrics(SM_CXSMICON)))
 
-let arguments = CommandLine.arguments
-if let index = arguments.firstIndex(of: "--self-test") {
+if let selfTestDirectory {
     // CI: exercise rendering, export, clipboard and the windows without a user.
-    let directory = index + 1 < arguments.count ? arguments[index + 1] : "."
-    let code = SelfTest.run(outputDirectory: directory)
+    let code = SelfTest.run(outputDirectory: selfTestDirectory)
     GdiPlus.shutdown()
     exit(code)
 }
