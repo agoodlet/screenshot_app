@@ -45,6 +45,6 @@ enum CrashLog {
         for frame in frames.prefix(Int(count)) {
             text += "  \(describe(UnsafeRawPointer(frame)))\n"
         }
-        FileManager.default.createFile(atPath: path, contents: Data(text.utf8))
+        _ = FileManager.default.createFile(atPath: path, contents: Data(text.utf8))
     }
 }
