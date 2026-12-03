@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// The editor's state machine, shared by every platform: the committed
 /// annotations, the in-progress draft, the selection, tool settings, pointer

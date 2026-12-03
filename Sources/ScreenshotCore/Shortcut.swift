@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// Modifier keys, independent of any platform's bit layout.
 public struct Modifiers: OptionSet, Hashable, Sendable {

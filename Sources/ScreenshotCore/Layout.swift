@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// Sizing rules shared by the macOS and Windows editors. Units are points on
 /// macOS and device-independent pixels (1/96 inch) on Windows.

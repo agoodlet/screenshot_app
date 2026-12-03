@@ -8,6 +8,8 @@
 #define CGDIPLUS_H
 
 #include <windows.h>
+#include <windef.h>
+#include <wtypes.h>
 #include <objidl.h>
 
 #ifdef __cplusplus

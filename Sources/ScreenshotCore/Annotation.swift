@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// Measures a text annotation's string at a font size (both in image pixels).
 /// Each platform passes the measurer that matches its own text renderer, so

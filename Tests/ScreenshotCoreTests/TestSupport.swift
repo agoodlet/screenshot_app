@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import ScreenshotCore
 
 /// Deterministic stand-in for a platform text measurer: 0.6 em per character, 1.2 em line.

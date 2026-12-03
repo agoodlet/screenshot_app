@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// A top-down 32-bit image: one `UInt32` per pixel, 0xAARRGGBB with PREMULTIPLIED
 /// alpha. In memory (little-endian) that is B, G, R, A, i.e. the layout of a 32-bit

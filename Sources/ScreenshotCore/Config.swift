@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// User settings stored as JSON:
 /// - macOS: ~/Library/Application Support/ScreenshotApp/config.json

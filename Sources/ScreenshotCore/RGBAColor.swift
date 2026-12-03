@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// Platform-neutral colour: sRGB components in 0...1, not premultiplied.
 /// macOS converts to and from CGColor / SwiftUI Color; Windows packs it into

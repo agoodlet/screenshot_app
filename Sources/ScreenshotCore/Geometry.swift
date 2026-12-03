@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 extension CGRect {
     /// Smallest rect containing all points (zero rect for an empty array).
