@@ -120,17 +120,26 @@ if (Test-Path $vswhere) {
 }
 Write-Host "VC++ redist: $(if ($vcRedistDir) { $vcRedistDir } else { 'not found, falling back to System32' })"
 
+# Returns the file with its on-disk casing (import tables are often lower-case).
+function Find-In([string] $dir, [string] $name) {
+    if (-not $dir) { return $null }
+    $match = Get-ChildItem -LiteralPath $dir -Filter $name -File -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($match) { return $match.FullName }
+    return $null
+}
+
 function Find-Dll([string] $name) {
     if ($name -match $vcRuntimeNames) {
-        if ($vcRedistDir -and (Test-Path (Join-Path $vcRedistDir $name))) { return Join-Path $vcRedistDir $name }
-        if (Test-Path (Join-Path $system32 $name)) { return Join-Path $system32 $name }
+        $found = Find-In $vcRedistDir $name
+        if (-not $found) { $found = Find-In $system32 $name }
+        if ($found) { return $found }
         throw "VC++ runtime DLL not found: $name"
     }
     if ($name -match '^(api|ext)-ms-') { return $null }
     if ($name -eq 'ucrtbase.dll') { return $null }
     foreach ($dir in $searchDirs) {
-        $candidate = Join-Path $dir $name
-        if (Test-Path $candidate) { return $candidate }
+        $found = Find-In $dir $name
+        if ($found) { return $found }
     }
     if (Test-Path (Join-Path $system32 $name)) { return $null }
     throw "Dependency not found anywhere: $name"
@@ -162,7 +171,7 @@ if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 Copy-Item $exe $stage
 foreach ($entry in $bundle.GetEnumerator()) {
-    Write-Host ("  {0,-40} {1}" -f $entry.Key, $entry.Value)
+    Write-Host ("  {0,-40} {1}" -f (Split-Path -Leaf $entry.Value), $entry.Value)
     Copy-Item $entry.Value $stage
 }
 
