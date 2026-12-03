@@ -1,4 +1,5 @@
 import AppKit
+import ScreenshotCore
 import SwiftUI
 
 /// Toolbar + zoom-to-fit canvas. All drawing is delegated to AnnotationRenderer.
@@ -77,11 +78,7 @@ struct EditorView: View {
     /// View points per image pixel. Never larger than the image's natural size
     /// (1 / scale, i.e. 1:1 with the screen it came from); smaller if the window is smaller.
     private func fitScale(for container: CGSize) -> CGFloat {
-        let natural = 1 / max(doc.scale, 1)
-        let margin: CGFloat = 32
-        let w = max(container.width - margin, 50) / doc.pixelSize.width
-        let h = max(container.height - margin, 50) / doc.pixelSize.height
-        return max(min(natural, w, h), 0.01)
+        EditorLayout.fitScale(container: container, pixelSize: doc.pixelSize, scale: doc.scale)
     }
 
     // MARK: Toolbar

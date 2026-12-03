@@ -1,4 +1,5 @@
 import AppKit
+import ScreenshotCore
 
 /// Draws the dim + selection rectangle and turns mouse drags into a rect.
 /// Coordinates are the view's own: points, bottom-left origin (not flipped).
@@ -11,7 +12,7 @@ final class SelectionView: NSView {
 
     private var selection: CGRect? {
         guard let s = startPoint, let c = currentPoint else { return nil }
-        return CGRect(x: min(s.x, c.x), y: min(s.y, c.y), width: abs(s.x - c.x), height: abs(s.y - c.y))
+        return RegionSelection.rect(from: s, to: c)
     }
 
     override var acceptsFirstResponder: Bool { true }
@@ -22,7 +23,7 @@ final class SelectionView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
 
-        ctx.setFillColor(NSColor.black.withAlphaComponent(0.35).cgColor)
+        ctx.setFillColor(NSColor.black.withAlphaComponent(RegionSelection.dimAlpha).cgColor)
         ctx.fill(bounds)
 
         guard let rect = selection, rect.width > 0, rect.height > 0 else { return }
@@ -35,7 +36,7 @@ final class SelectionView: NSView {
 
         // Size label in *pixels* (what the user will actually get).
         let scale = window?.backingScaleFactor ?? 1
-        let label = "\(Int((rect.width * scale).rounded())) × \(Int((rect.height * scale).rounded()))" as NSString
+        let label = RegionSelection.sizeLabel(for: rect, scale: scale) as NSString
         let attrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
             .foregroundColor: NSColor.white,
@@ -68,7 +69,7 @@ final class SelectionView: NSView {
         needsDisplay = true
         guard let rect else { return }
         // A click (or tiny drag) captures the whole screen this overlay covers.
-        onFinish?(rect.width < 4 || rect.height < 4 ? bounds : rect)
+        onFinish?(RegionSelection.resolve(rect, screenBounds: bounds))
     }
 
     override func rightMouseDown(with event: NSEvent) { onCancel?() }
@@ -79,6 +80,6 @@ final class SelectionView: NSView {
 
     /// Keep the selection on this screen (multi-screen drags are a TODO).
     private func clamp(_ p: CGPoint) -> CGPoint {
-        CGPoint(x: min(max(p.x, bounds.minX), bounds.maxX), y: min(max(p.y, bounds.minY), bounds.maxY))
+        RegionSelection.clamp(p, to: bounds)
     }
 }

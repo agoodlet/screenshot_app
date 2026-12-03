@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import ScreenshotCore
 
 /// Owns the status-bar item, the global hotkey, the in-progress region selection
 /// and every open editor window.
@@ -9,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var shortcutInfoItem: NSMenuItem!
     private var closeAndCopyInfoItem: NSMenuItem!
     /// Editor-local close-and-copy shortcut from config.json (never a global hotkey).
-    private var closeAndCopyShortcut = Shortcut.defaultCloseAndCopy
+    private var closeAndCopyShortcut = Shortcut.defaultCloseAndCopy(for: .macOS)
     private var launchAtLoginItem: NSMenuItem!
     private let hotKey = HotKeyManager()
     private var selection: RegionSelectionController?
@@ -33,39 +34,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// default ⇧⌘2 is used instead, and an alert explains what happened.
     private func applyConfig() {
         var problems: [String] = []
-        var wanted = Shortcut.default
+        let defaultHotkey = Shortcut.defaultHotkey(for: .macOS)
+        let defaultCloseAndCopy = Shortcut.defaultCloseAndCopy(for: .macOS)
+        var wanted = defaultHotkey
         var closeAndCopyString = Config.default.closeAndCopy
+        let store = ConfigStore.macOS
 
         do {
-            let config = try Config.load()
+            let config = try store.load()
             closeAndCopyString = config.closeAndCopy
             do {
-                wanted = try Shortcut.parse(config.hotkey)
+                wanted = try Shortcut.parse(config.hotkey, platform: .macOS)
             } catch {
                 problems.append(error.localizedDescription)
             }
         } catch {
-            problems.append("Couldn't read \(Config.fileURL.path): \(error.localizedDescription)")
+            problems.append("Couldn't read \(store.fileURL.path): \(error.localizedDescription)")
         }
 
         var status = hotKey.register(wanted) { [weak self] in self?.startCapture() }
 
-        if status != noErr && wanted != .default {
+        if status != noErr && wanted != defaultHotkey {
             problems.append("\(wanted.display) couldn't be registered (\(Self.describe(status))).")
-            wanted = .default
+            wanted = defaultHotkey
             status = hotKey.register(wanted) { [weak self] in self?.startCapture() }
         }
         if status != noErr {
-            problems.append("The default shortcut \(Shortcut.default.display) couldn't be registered either (\(Self.describe(status))). Use the menu-bar icon to capture.")
+            problems.append("The default shortcut \(defaultHotkey.display) couldn't be registered either (\(Self.describe(status))). Use the menu-bar icon to capture.")
         }
 
         // Local close-and-copy shortcut: bare keys allowed because it is only matched
         // against key events in our own editor windows.
-        var local = Shortcut.defaultCloseAndCopy
+        var local = defaultCloseAndCopy
         do {
-            local = try Shortcut.parse(closeAndCopyString, allowBare: true)
+            local = try Shortcut.parse(closeAndCopyString, allowBare: true, platform: .macOS)
         } catch {
-            problems.append("closeAndCopy: \(error.localizedDescription) Using \(Shortcut.defaultCloseAndCopy.display) instead.")
+            problems.append("closeAndCopy: \(error.localizedDescription) Using \(defaultCloseAndCopy.display) instead.")
         }
         if let current = hotKey.current, current == local {
             problems.append("closeAndCopy is the same as the capture hotkey (\(local.display)). The global hotkey wins, so close-and-copy won't fire.")
@@ -83,7 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.messageText = "There's a problem with config.json"
         alert.informativeText = problems.joined(separator: "\n\n")
             + "\n\nActive now: capture \(hotKey.current?.display ?? "none"), close & copy \(closeAndCopyShortcut.display) (in the editor)."
-            + "\n\nEdit \(Config.fileURL.path), then choose Reload Config from the menu-bar icon."
+            + "\n\nEdit \(store.fileURL.path), then choose Reload Config from the menu-bar icon."
         alert.addButton(withTitle: "OK")
         alert.addButton(withTitle: "Open Config…")
         NSApp.activate(ignoringOtherApps: true)
@@ -112,14 +116,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openConfig(_ sender: Any?) {
+        let store = ConfigStore.macOS
         // Make sure the file exists so there's something to open.
-        if !FileManager.default.fileExists(atPath: Config.fileURL.path) {
-            do { try Config.default.save() } catch { present(error); return }
+        if !store.fileExists {
+            do { try store.save(.default) } catch { present(error); return }
         }
         // Opens with whatever app is the default for .json files. If nothing claims
         // .json, reveal the file in Finder instead.
-        if !NSWorkspace.shared.open(Config.fileURL) {
-            NSWorkspace.shared.activateFileViewerSelecting([Config.fileURL])
+        if !NSWorkspace.shared.open(store.fileURL) {
+            NSWorkspace.shared.activateFileViewerSelecting([store.fileURL])
         }
     }
 

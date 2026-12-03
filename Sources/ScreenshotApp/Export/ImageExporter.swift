@@ -44,12 +44,4 @@ enum ImageExporter {
         }
         pasteboard.writeObjects([item])
     }
-
-    /// "Screenshot 2026-12-01 at 08.42.10.png", like macOS's own naming.
-    static func defaultFileName(date: Date = Date()) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
-        return "Screenshot \(formatter.string(from: date)).png"
-    }
 }

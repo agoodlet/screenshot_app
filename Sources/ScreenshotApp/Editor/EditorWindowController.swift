@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import ScreenshotCore
 import SwiftUI
 
 /// Hosts one EditorView in an NSWindow, and sits in the responder chain (as the
@@ -11,7 +12,7 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
     var onClose: (() -> Void)?
     /// Editor-local "close and copy" shortcut (config key `closeAndCopy`, default Esc).
     /// AppDelegate sets it on creation and again on Reload Config.
-    var closeAndCopyShortcut: Shortcut = .defaultCloseAndCopy
+    var closeAndCopyShortcut = Shortcut.defaultCloseAndCopy(for: .macOS)
     /// Called when that shortcut is pressed in this window. AppDelegate copies this
     /// editor's image and closes every editor, any selection overlay, and auxiliary
     /// panels such as the colour picker.
@@ -23,8 +24,7 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
 
         let pointSize = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
         let visible = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1280, height: 800)
-        let contentSize = CGSize(width: min(max(pointSize.width + 48, 760), visible.width * 0.9),
-                                 height: min(max(pointSize.height + 110, 420), visible.height * 0.9))
+        let contentSize = EditorLayout.initialContentSize(pointSize: pointSize, visible: visible)
 
         window = NSWindow(contentRect: CGRect(origin: .zero, size: contentSize),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -34,7 +34,7 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
         window.title = "Screenshot — \(image.width) × \(image.height)"
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.contentMinSize = CGSize(width: 640, height: 320)
+        window.contentMinSize = EditorLayout.minimumContentSize
         window.contentView = NSHostingView(rootView: EditorView(
             doc: document,
             onCopy: { [weak self] in self?.copy(nil) },
@@ -83,7 +83,7 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
         panel.allowedContentTypes = [.png]
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
-        panel.nameFieldStringValue = ImageExporter.defaultFileName()
+        panel.nameFieldStringValue = ExportNaming.defaultFileName()
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }
             do {

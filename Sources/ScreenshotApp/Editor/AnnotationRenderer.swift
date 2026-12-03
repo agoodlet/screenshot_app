@@ -2,6 +2,7 @@ import AppKit
 import CoreGraphics
 import CoreImage
 import CoreImage.CIFilterBuiltins
+import ScreenshotCore
 
 /// Draws the screenshot plus annotations into ANY CGContext whose coordinate
 /// system is image pixels with a top-left origin. The same code paints the
@@ -11,13 +12,9 @@ struct AnnotationRenderer {
     /// Whole screenshot pixellated once; blur annotations reveal a clipped part of it.
     let pixellatedImage: CGImage?
 
-    /// Pixellation block size in POINTS (multiplied by the capture scale, so a
-    /// Retina capture gets the same visual block size as a 1x one).
-    static let pixelBlockSizePoints: CGFloat = 10
-
     init(baseImage: CGImage, scale: CGFloat) {
         self.baseImage = baseImage
-        self.pixellatedImage = Self.makePixellated(baseImage, blockSize: Self.pixelBlockSizePoints * max(scale, 1))
+        self.pixellatedImage = Self.makePixellated(baseImage, blockSize: RenderMetrics.pixelBlockSizePoints * max(scale, 1))
     }
 
     var imageRect: CGRect { CGRect(x: 0, y: 0, width: baseImage.width, height: baseImage.height) }
@@ -43,8 +40,9 @@ struct AnnotationRenderer {
     // MARK: Per-shape drawing
 
     private func draw(_ annotation: Annotation, in ctx: CGContext) {
-        ctx.setStrokeColor(annotation.color)
-        ctx.setFillColor(annotation.color)
+        let color = annotation.color.cgColor
+        ctx.setStrokeColor(color)
+        ctx.setFillColor(color)
         ctx.setLineWidth(annotation.lineWidth)
         ctx.setLineCap(.round)
         ctx.setLineJoin(.round)
@@ -72,7 +70,7 @@ struct AnnotationRenderer {
             // is y-down, so glyphs come out upright.
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
-            NSAttributedString(string: string, attributes: Self.textAttributes(fontSize: fontSize, color: annotation.color))
+            NSAttributedString(string: string, attributes: Self.textAttributes(fontSize: fontSize, color: color))
                 .draw(at: origin)
             NSGraphicsContext.restoreGraphicsState()
 
@@ -80,7 +78,7 @@ struct AnnotationRenderer {
             // Multiply darkens underlying pixels by the colour, like a real highlighter:
             // black text stays black, white paper turns yellow.
             ctx.setBlendMode(.multiply)
-            ctx.setFillColor(annotation.color.copy(alpha: 0.45) ?? annotation.color)
+            ctx.setFillColor(annotation.color.withAlpha(RenderMetrics.highlightAlpha).cgColor)
             ctx.fill(rect)
 
         case let .blur(rect):
@@ -91,25 +89,17 @@ struct AnnotationRenderer {
     }
 
     private func drawArrow(from start: CGPoint, to end: CGPoint, lineWidth: CGFloat, in ctx: CGContext) {
-        let length = start.distance(to: end)
-        guard length > 0.5 else { return }
-        let angle = atan2(end.y - start.y, end.x - start.x)
-        let headLength = min(max(lineWidth * 4, 14), length)
-        let headAngle = CGFloat.pi / 7
-
         // Shaft stops inside the head so the round cap doesn't poke through the tip.
-        let shaftEnd = CGPoint(x: end.x - cos(angle) * headLength * 0.8, y: end.y - sin(angle) * headLength * 0.8)
+        guard let arrow = RenderMetrics.arrow(from: start, to: end, lineWidth: lineWidth) else { return }
         ctx.beginPath()
         ctx.move(to: start)
-        ctx.addLine(to: shaftEnd)
+        ctx.addLine(to: arrow.shaftEnd)
         ctx.strokePath()
 
-        let left = CGPoint(x: end.x - headLength * cos(angle - headAngle), y: end.y - headLength * sin(angle - headAngle))
-        let right = CGPoint(x: end.x - headLength * cos(angle + headAngle), y: end.y - headLength * sin(angle + headAngle))
         ctx.beginPath()
-        ctx.move(to: end)
-        ctx.addLine(to: left)
-        ctx.addLine(to: right)
+        ctx.move(to: arrow.tip)
+        ctx.addLine(to: arrow.left)
+        ctx.addLine(to: arrow.right)
         ctx.closePath()
         ctx.fillPath()
     }
@@ -118,14 +108,14 @@ struct AnnotationRenderer {
     /// drawn on screen: export passes `selectedID: nil`, so none of this reaches the PNG.
     private func drawSelection(for annotation: Annotation, in ctx: CGContext, viewScale: CGFloat) {
         let onePoint = 1 / max(viewScale, 0.01)
-        drawSelectionOutline(around: annotation.bounds, in: ctx, onePoint: onePoint)
+        drawSelectionOutline(around: annotation.bounds(measure: Self.textSize), in: ctx, onePoint: onePoint)
 
         // Handles stay 8pt on screen whatever the zoom.
-        let side = 8 * onePoint
+        let side = RenderMetrics.handleSide * onePoint
         ctx.saveGState()
         ctx.setLineDash(phase: 0, lengths: [])
         ctx.setLineWidth(1 * onePoint)
-        for (_, point) in annotation.handles {
+        for (_, point) in annotation.handles(measure: Self.textSize) {
             let r = CGRect(x: point.x - side / 2, y: point.y - side / 2, width: side, height: side)
             ctx.setFillColor(NSColor.white.cgColor)
             ctx.fill(r)
@@ -136,13 +126,14 @@ struct AnnotationRenderer {
     }
 
     private func drawSelectionOutline(around rect: CGRect, in ctx: CGContext, onePoint: CGFloat) {
-        let r = rect.insetBy(dx: -4 * onePoint, dy: -4 * onePoint)
+        let r = rect.insetBy(dx: -RenderMetrics.selectionOutlineInset * onePoint, dy: -RenderMetrics.selectionOutlineInset * onePoint)
+        let dash = RenderMetrics.selectionDash.map { $0 * onePoint }
         ctx.saveGState()
-        ctx.setLineWidth(1.5 * onePoint)
-        ctx.setLineDash(phase: 0, lengths: [4 * onePoint, 3 * onePoint])
+        ctx.setLineWidth(RenderMetrics.selectionOutlineWidth * onePoint)
+        ctx.setLineDash(phase: 0, lengths: dash)
         ctx.setStrokeColor(NSColor.white.cgColor)
         ctx.stroke(r)
-        ctx.setLineDash(phase: 3.5 * onePoint, lengths: [4 * onePoint, 3 * onePoint])
+        ctx.setLineDash(phase: RenderMetrics.selectionDashPhase * onePoint, lengths: dash)
         ctx.setStrokeColor(NSColor.controlAccentColor.cgColor)
         ctx.stroke(r)
         ctx.restoreGState()
@@ -150,11 +141,17 @@ struct AnnotationRenderer {
 
     // MARK: Helpers
 
+    /// Size of a text annotation's string at `fontSize` (pixels), using the attributes
+    /// it is drawn with. This is the Mac's `TextMeasurer` for the shared model.
+    static func textSize(_ string: String, fontSize: CGFloat) -> CGSize {
+        NSAttributedString(string: string, attributes: textAttributes(fontSize: fontSize, color: NSColor.black.cgColor)).size()
+    }
+
     static func textAttributes(fontSize: CGFloat, color: CGColor) -> [NSAttributedString.Key: Any] {
         let shadow = NSShadow()
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.35)
+        shadow.shadowColor = NSColor.black.withAlphaComponent(RenderMetrics.textShadowAlpha)
         shadow.shadowOffset = NSSize(width: 0, height: -1)
-        shadow.shadowBlurRadius = fontSize / 12
+        shadow.shadowBlurRadius = fontSize / RenderMetrics.textShadowBlurDivisor
         return [
             .font: NSFont.systemFont(ofSize: fontSize, weight: .semibold),
             .foregroundColor: NSColor(cgColor: color) ?? .red,
