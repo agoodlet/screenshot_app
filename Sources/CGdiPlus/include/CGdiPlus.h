@@ -84,11 +84,14 @@ GpStatus WINAPI GdipGetImageHeight(CGpImage *image, UINT *height);
 GpStatus WINAPI GdipGetImageHorizontalResolution(CGpImage *image, REAL *resolution);
 GpStatus WINAPI GdipBitmapGetPixel(CGpImage *bitmap, INT x, INT y, ARGB *color);
 GpStatus WINAPI GdipBitmapSetResolution(CGpImage *bitmap, REAL xdpi, REAL ydpi);
-GpStatus WINAPI GdipCreateHICONFromBitmap(CGpImage *bitmap, HICON *hbmReturn);
+/// `hicon` receives an HICON. (Handle types are `void *` here: the WinSDK Clang
+/// module doesn't make them visible to this header.)
+GpStatus WINAPI GdipCreateHICONFromBitmap(CGpImage *bitmap, void **hicon);
 
 // Graphics
 GpStatus WINAPI GdipGetImageGraphicsContext(CGpImage *image, CGpGraphics **graphics);
-GpStatus WINAPI GdipCreateFromHDC(HDC hdc, CGpGraphics **graphics);
+/// `hdc` is an HDC.
+GpStatus WINAPI GdipCreateFromHDC(void *hdc, CGpGraphics **graphics);
 GpStatus WINAPI GdipDeleteGraphics(CGpGraphics *graphics);
 GpStatus WINAPI GdipSetSmoothingMode(CGpGraphics *graphics, INT smoothingMode);
 GpStatus WINAPI GdipSetPixelOffsetMode(CGpGraphics *graphics, INT pixelOffsetMode);

@@ -17,7 +17,6 @@ final class EditorDocument: ObservableObject {
     let undoManager: UndoManager
     let model: EditorModel
 
-    let objectWillChange = ObservableObjectPublisher()
     private var undoObservers: [NSObjectProtocol] = []
 
     init(image: CGImage, scale: CGFloat) {
