@@ -55,7 +55,7 @@ Hotkey format: parts joined by `+`, in any order, not case-sensitive, spaces all
 - Exactly one key. `hotkey` needs at least one modifier (F-keys can be used alone). `closeAndCopy` may be a bare key like `esc`, `return` or `q`
 - Examples: `ctrl+opt+s`, `cmd+shift+f5`, `f13`, `alt+cmd+space`
 
-Keys are physical positions on a US (ANSI) layout. On a French AZERTY keyboard, `a` means the key where US keyboards have A, which is labelled Q. Digits are the top-row keys, so `shift+cmd+2` is the key labelled "é 2".
+Keys are physical positions on a US (ANSI) layout, not the characters printed on the keycaps. On an AZERTY layout, `a` is the key in the US A position (often labelled Q). Digit shortcuts use the top-row number keys, so `shift+cmd+2` is the key immediately to the right of 1.
 
 If the file can't be read, the shortcut can't be parsed, or another app already uses it, the app logs why, falls back to ⇧⌘2, and shows an alert.
 
@@ -65,13 +65,13 @@ Ad-hoc signatures (`codesign --sign -`, the default if you run `./scripts/build.
 
 ### Create the certificate (once)
 
-1. Open **Keychain Access** (French: **Trousseau d'accès**).
-2. Choose **Keychain Access › Certificate Assistant › Create a Certificate…** (**Trousseau d'accès › Assistant de certification › Créer un certificat…**).
+1. Open **Keychain Access**.
+2. Choose **Keychain Access › Certificate Assistant › Create a Certificate…**.
 3. Fill in:
    - Name: `ScreenshotApp Dev`
-   - Identity Type: **Self-Signed Root** (**Type d'identité : Autorité racine auto-signée**)
-   - Certificate Type: **Code Signing** (**Type de certificat : Signature de code**)
-4. Click **Create** (**Créer**). Leave the certificate in the login keychain.
+   - Identity Type: **Self-Signed Root**
+   - Certificate Type: **Code Signing**
+4. Click **Create**. Leave the certificate in the login keychain.
 
 ### Check that macOS will use it
 
@@ -86,8 +86,8 @@ A self-signed certificate is usable when **ScreenshotApp Dev** appears under **V
 If it appears under **Matching identities** but not under **Valid identities only**, macOS does not yet trust it for code signing:
 
 1. In Keychain Access, find **ScreenshotApp Dev** and double-click it.
-2. Expand **Trust** (**Confiance**).
-3. Set **Code Signing** (**Signature de code**) to **Always Trust** (**Toujours faire confiance**).
+2. Expand **Trust**.
+3. Set **Code Signing** to **Always Trust**.
 4. Close the window and enter your password when asked.
 5. Run `security find-identity -v -p codesigning` again; it should now list the certificate.
 
