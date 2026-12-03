@@ -1,0 +1,25 @@
+# SwiftPM / build output
+.build/
+build/
+.swiftpm/
+
+# macOS
+.DS_Store
+
+# Xcode (if the package is opened in Xcode)
+xcuserdata/
+*.xcuserstate
+*.xcodeproj/xcuserdata/
+DerivedData/
+
+# Secrets and signing material — never commit these
+*.p12
+*.pfx
+*.pem
+*.key
+*.cer
+*.crt
+*.p8
+*.mobileprovision
+.env
+.env.*
