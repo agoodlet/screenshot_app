@@ -1,161 +1,52 @@
-// Temporary probe: prints how WinSDK imports the APIs the Windows app needs.
-import CGdiPlus
 import Foundation
 import ScreenshotCore
 import WinSDK
 
-var out = ""
-func p(_ name: String, _ value: Any) { out += "\(name): \(type(of: value)) = \(value)\n" }
-func f(_ name: String, _ value: Any) { out += "\(name): \(type(of: value))\n" }
+// Physical pixels everywhere: captures are 1:1 and each window scales itself
+// per monitor (WM_DPICHANGED).
+SetProcessDpiAwarenessContext(Win32.dpiAwarenessPerMonitorV2)
 
-p("WM_PAINT", WM_PAINT)
-p("WM_APP", WM_APP)
-p("WS_POPUP", WS_POPUP)
-p("WS_OVERLAPPEDWINDOW", WS_OVERLAPPEDWINDOW)
-p("WS_EX_LAYERED", WS_EX_LAYERED)
-p("CW_USEDEFAULT", CW_USEDEFAULT)
-p("MB_OK", MB_OK)
-p("MB_YESNO", MB_YESNO)
-p("IDYES", IDYES)
-p("IDOK", IDOK)
-p("SW_SHOW", SW_SHOW)
-p("VK_ESCAPE", VK_ESCAPE)
-p("CF_DIB", CF_DIB)
-p("GWLP_USERDATA", GWLP_USERDATA)
-p("WDA_EXCLUDEFROMCAPTURE", WDA_EXCLUDEFROMCAPTURE)
-p("NIF_ICON", NIF_ICON)
-p("NIM_ADD", NIM_ADD)
-p("TPM_RETURNCMD", TPM_RETURNCMD)
-p("MF_STRING", MF_STRING)
-p("MF_CHECKED", MF_CHECKED)
-p("ERROR_ALREADY_EXISTS", ERROR_ALREADY_EXISTS)
-p("BI_RGB", BI_RGB)
-p("DIB_RGB_COLORS", DIB_RGB_COLORS)
-p("SRCCOPY", SRCCOPY)
-p("CAPTUREBLT", CAPTUREBLT)
-p("GMEM_MOVEABLE", GMEM_MOVEABLE)
-p("OFN_OVERWRITEPROMPT", OFN_OVERWRITEPROMPT)
-p("ULW_ALPHA", ULW_ALPHA)
-p("AC_SRC_OVER", AC_SRC_OVER)
-p("AC_SRC_ALPHA", AC_SRC_ALPHA)
-p("MDT_EFFECTIVE_DPI", MDT_EFFECTIVE_DPI)
-p("RRF_RT_REG_SZ", RRF_RT_REG_SZ)
-p("REG_SZ", REG_SZ)
-p("KEY_SET_VALUE", KEY_SET_VALUE)
-p("MAPVK_VSC_TO_VK", MAPVK_VSC_TO_VK)
-p("CS_DBLCLKS", CS_DBLCLKS)
-p("TTF_SUBCLASS", TTF_SUBCLASS)
-p("TTM_ADDTOOLW", TTM_ADDTOOLW)
-p("DWMWA_USE_IMMERSIVE_DARK_MODE", DWMWA_USE_IMMERSIVE_DARK_MODE)
-p("MOD_NOREPEAT", MOD_NOREPEAT)
-p("SM_CXSCREEN", SM_CXSCREEN)
-p("HTCLIENT", HTCLIENT)
-p("WM_MOUSEMOVE", WM_MOUSEMOVE)
-p("MK_LBUTTON", MK_LBUTTON)
-p("ES_AUTOHSCROLL", ES_AUTOHSCROLL)
-p("BS_DEFPUSHBUTTON", BS_DEFPUSHBUTTON)
-p("SWP_NOZORDER", SWP_NOZORDER)
-p("ICC_STANDARD_CLASSES", ICC_STANDARD_CLASSES)
-p("ACTCTX_FLAG_RESOURCE_NAME_VALID", ACTCTX_FLAG_RESOURCE_NAME_VALID)
-p("COLOR_WINDOW", COLOR_WINDOW)
-p("DEFAULT_GUI_FONT", DEFAULT_GUI_FONT)
-p("PM_REMOVE", PM_REMOVE)
-p("WHEEL_DELTA", WHEEL_DELTA)
-p("CGP_PixelFormat32bppPARGB", CGP_PixelFormat32bppPARGB)
-p("CGP_UnitPixel", CGP_UnitPixel)
-p("CLR_INVALID", CLR_INVALID)
-p("FW_SEMIBOLD", FW_SEMIBOLD)
-p("ERROR_SUCCESS", ERROR_SUCCESS)
-p("S_OK", S_OK)
+var icc = INITCOMMONCONTROLSEX(dwSize: DWORD(MemoryLayout<INITCOMMONCONTROLSEX>.size),
+                               dwICC: DWORD(ICC_STANDARD_CLASSES) | DWORD(ICC_BAR_CLASSES))
+InitCommonControlsEx(&icc)
 
-f("CreateWindowExW", CreateWindowExW)
-f("DefWindowProcW", DefWindowProcW)
-f("RegisterClassExW", RegisterClassExW)
-f("GetMessageW", GetMessageW)
-f("SetWindowLongPtrW", SetWindowLongPtrW)
-f("GetWindowLongPtrW", GetWindowLongPtrW)
-f("SetClipboardData", SetClipboardData)
-f("GlobalAlloc", GlobalAlloc)
-f("GlobalLock", GlobalLock)
-f("Shell_NotifyIconW", Shell_NotifyIconW)
-f("RegisterHotKey", RegisterHotKey)
-f("RegGetValueW", RegGetValueW)
-f("RegSetKeyValueW", RegSetKeyValueW)
-f("RegDeleteKeyValueW", RegDeleteKeyValueW)
-f("GetSaveFileNameW", GetSaveFileNameW)
-f("MapVirtualKeyW", MapVirtualKeyW)
-f("UpdateLayeredWindow", UpdateLayeredWindow)
-f("SetWindowDisplayAffinity", SetWindowDisplayAffinity)
-f("DwmFlush", DwmFlush)
-f("DwmSetWindowAttribute", DwmSetWindowAttribute)
-f("GetDpiForMonitor", GetDpiForMonitor)
-f("GetDpiForWindow", GetDpiForWindow)
-f("SetProcessDpiAwarenessContext", SetProcessDpiAwarenessContext)
-f("CreateDIBSection", CreateDIBSection)
-f("TrackPopupMenuEx", TrackPopupMenuEx)
-f("MessageBoxW", MessageBoxW)
-f("ShellExecuteW", ShellExecuteW)
-f("CreateMutexW", CreateMutexW)
-f("IsDialogMessageW", IsDialogMessageW)
-f("CreateActCtxW", CreateActCtxW)
-f("ActivateActCtx", ActivateActCtx)
-f("InitCommonControlsEx", InitCommonControlsEx)
-f("AdjustWindowRectExForDpi", AdjustWindowRectExForDpi)
-f("EnumDisplayMonitors", EnumDisplayMonitors)
-f("GetMonitorInfoW", GetMonitorInfoW)
-f("MonitorFromPoint", MonitorFromPoint)
-f("LoadCursorW", LoadCursorW)
-f("SendMessageW", SendMessageW)
-f("PostMessageW", PostMessageW)
-f("BitBlt", BitBlt)
-f("GetKeyState", GetKeyState)
-f("CreateFontW", CreateFontW)
-f("SetTimer", SetTimer)
-f("InvalidateRect", InvalidateRect)
-f("GdipCreateBitmapFromScan0", GdipCreateBitmapFromScan0)
-f("GdipDrawString", GdipDrawString)
-f("CGdipEncodePNG", CGdipEncodePNG)
-
-var w = WNDCLASSEXW()
-f("WNDCLASSEXW.lpfnWndProc", w.lpfnWndProc as Any)
-f("WNDCLASSEXW.hbrBackground", w.hbrBackground as Any)
-var nid = NOTIFYICONDATAW()
-f("NOTIFYICONDATAW.szTip", nid.szTip)
-f("NOTIFYICONDATAW.uFlags", nid.uFlags)
-var msg = MSG()
-f("MSG.wParam", msg.wParam)
-f("MSG.lParam", msg.lParam)
-var bih = BITMAPINFOHEADER()
-f("BITMAPINFOHEADER.biCompression", bih.biCompression)
-var ofn = OPENFILENAMEW()
-f("OPENFILENAMEW.Flags", ofn.Flags)
-var ti = TTTOOLINFOW()
-f("TTTOOLINFOW.uFlags", ti.uFlags)
-var mi = MONITORINFO()
-f("MONITORINFO.rcMonitor", mi.rcMonitor)
-var bf = BLENDFUNCTION()
-f("BLENDFUNCTION.AlphaFormat", bf.AlphaFormat)
-var acx = ACTCTXW()
-f("ACTCTXW.dwFlags", acx.dwFlags)
-var cs = CREATESTRUCTW()
-f("CREATESTRUCTW.lpCreateParams", cs.lpCreateParams as Any)
-
-out += "MapVirtualKeyW(scan 0x03) = \(MapVirtualKeyW(0x03, UINT(MAPVK_VSC_TO_VK)))\n"
-var token: ULONG_PTR = 0
-out += "CGdipStartup = \(CGdipStartup(&token))\n"
-var bitmap: OpaquePointer?
-var pixels = [UInt32](repeating: 0xFF33_6699, count: 16)
-let st = pixels.withUnsafeMutableBytes { raw in
-    GdipCreateBitmapFromScan0(4, 4, 16, INT(CGP_PixelFormat32bppPARGB), raw.baseAddress!.assumingMemoryBound(to: BYTE.self), &bitmap)
+guard GdiPlus.startup() else {
+    _ = Win32.messageBox(nil, "Screenshot App couldn't start GDI+.", flags: MB_OK | MB_ICONERROR)
+    exit(1)
 }
-out += "GdipCreateBitmapFromScan0 = \(st)\n"
-var bytes: UnsafeMutablePointer<UInt8>?
-var length: UInt32 = 0
-out += "CGdipEncodePNG = \(CGdipEncodePNG(bitmap, &bytes, &length)) length \(length)\n"
-CGdipFree(bytes)
-GdipDisposeImage(bitmap)
-GdiplusShutdown(token)
-out += "Shortcut default: \(Shortcut.defaultHotkey(for: .windows).display)\n"
+AppIcon.large = AppIconFactory.appIcon(size: Int(GetSystemMetrics(SM_CXICON)))
+AppIcon.small = AppIconFactory.appIcon(size: Int(GetSystemMetrics(SM_CXSMICON)))
 
-let path = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "probe.txt"
-try! out.write(toFile: path, atomically: true, encoding: .utf8)
+let arguments = CommandLine.arguments
+if let index = arguments.firstIndex(of: "--self-test") {
+    // CI: exercise rendering, export, clipboard and the windows without a user.
+    let directory = index + 1 < arguments.count ? arguments[index + 1] : "."
+    let code = SelfTest.run(outputDirectory: directory)
+    GdiPlus.shutdown()
+    exit(code)
+}
+
+// One instance per user session; a second launch just says so.
+let instanceMutex = CreateMutexW(nil, false, "Local\\com.agoodlet.ScreenshotApp".wide)
+if GetLastError() == DWORD(ERROR_ALREADY_EXISTS) {
+    _ = Win32.messageBox(nil, "Screenshot App is already running. Its icon is in the notification area (you may need to click ^ on the taskbar).",
+                         flags: MB_OK | MB_ICONINFORMATION)
+    exit(0)
+}
+
+let app = AppController()
+guard app.start() else {
+    _ = Win32.messageBox(nil, "Screenshot App couldn't create its tray window.", flags: MB_OK | MB_ICONERROR)
+    exit(1)
+}
+
+var message = MSG()
+while GetMessageW(&message, nil, 0, 0) {
+    TranslateMessage(&message)
+    DispatchMessageW(&message)
+}
+
+withExtendedLifetime(app) {}
+GdiPlus.shutdown()
+if let instanceMutex { CloseHandle(instanceMutex) }
+exit(Int32(truncatingIfNeeded: message.wParam))

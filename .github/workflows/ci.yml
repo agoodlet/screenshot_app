@@ -79,10 +79,103 @@ jobs:
       - name: Build
         run: swift build -c release
 
-      - name: Probe
+      - name: Package
+        id: package
+        shell: pwsh
+        env:
+          EVENT: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          $version = if ($env:EVENT -eq "release") { $env:RELEASE_TAG }
+                     elseif ($env:REF_TYPE -eq "tag") { $env:REF_NAME }
+                     else { "dev-" + $env:SHA.Substring(0, 7) }
+          $bin = swift build -c release --show-bin-path
+          ./scripts/package-windows.ps1 -BinPath $bin -OutDir dist -Version $version
+
+      - name: Self-test the packaged exe on a clean PATH
+        # Unzips the artifact and runs it with only the Windows directories on PATH,
+        # as on a machine without Swift. --self-test drives the real editor, overlay
+        # and colour-picker windows and writes report.txt and screenshots.
+        shell: pwsh
+        env:
+          ZIP: ${{ steps.package.outputs.zip }}
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP "clean"
+          Expand-Archive -Path $env:ZIP -DestinationPath $root -Force
+          $app = Join-Path $root "ScreenshotApp\ScreenshotApp.exe"
+          $out = Join-Path $PWD "selftest"
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $p = Start-Process -FilePath $app -ArgumentList @("--self-test", "`"$out`"") -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "Self-test timed out" }
+          $code = $p.ExitCode
+          "Exit code: $code (0x{0:X8})" -f $code
+          $report = Join-Path $out "report.txt"
+          if (Test-Path $report) { Get-Content $report } else { "No report.txt (0xC0000135 means a DLL is missing)" }
+          if ($code -ne 0) { throw "Self-test failed" }
+
+      - name: Startup smoke test
+        # Normal launch: must stay running (tray icon, hotkey) and create its config.
         shell: pwsh
         run: |
-          $bin = swift build -c release --show-bin-path
-          $p = Start-Process -FilePath "$bin\ScreenshotApp.exe" -ArgumentList "$PWD\probe.txt" -Wait -PassThru
-          "exit code: $($p.ExitCode)"
-          Get-Content probe.txt
+          $app = Join-Path $env:RUNNER_TEMP "clean\ScreenshotApp\ScreenshotApp.exe"
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:APPDATA = Join-Path $env:RUNNER_TEMP "appdata"
+          New-Item -ItemType Directory -Force -Path $env:APPDATA | Out-Null
+          $p = Start-Process -FilePath $app -PassThru
+          $null = $p.Handle
+          Start-Sleep -Seconds 8
+          if ($p.HasExited) { throw ("Exited early with code 0x{0:X8}" -f $p.ExitCode) }
+          $config = Join-Path $env:APPDATA "ScreenshotApp\config.json"
+          if (-not (Test-Path $config)) { Stop-Process -Id $p.Id -Force; throw "config.json was not created" }
+          Get-Content $config
+          Stop-Process -Id $p.Id -Force
+          "Still running after 8 s; config created."
+
+      - name: Upload the Windows zip
+        if: always() && steps.package.outputs.zip != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScreenshotApp-windows-x64
+          path: dist/*.zip
+          if-no-files-found: error
+
+      - name: Upload self-test report and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-self-test
+          path: selftest/
+          if-no-files-found: ignore
+
+  release:
+    name: Attach the Windows zip to the release
+    needs: windows
+    if: github.event_name == 'release' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.event.release.tag_name || github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ScreenshotApp-windows-x64
+          path: dist
+
+      - name: Upload release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+        run: |
+          ls -l dist
+          if gh release view "$TAG" --repo "$REPO" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.zip --repo "$REPO" --clobber
+          else
+            echo "::notice::No GitHub release for $TAG yet; the zip is attached when a release for this tag is published."
+          fi

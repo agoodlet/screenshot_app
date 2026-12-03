@@ -73,6 +73,12 @@ targets.append(contentsOf: [
             // A GUI app: no console window. Swift emits `main`, so keep the CRT's
             // console-style entry point.
             .unsafeFlags(["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup"]),
+            // Embedded manifest selecting Common Controls v6, so dialogs, buttons and
+            // tooltips get the current Windows visual style instead of the Win95 one.
+            .unsafeFlags([
+                "-Xlinker", "/MANIFEST:EMBED",
+                "-Xlinker", "/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'",
+            ]),
         ]
     ),
 ])
