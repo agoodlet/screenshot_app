@@ -96,10 +96,14 @@ function Get-PeImports([string] $path) {
 
 $windowsDir = $env:SystemRoot.TrimEnd('\')
 $system32 = Join-Path $windowsDir "System32"
-$searchDirs = @((Split-Path $exe))
-$searchDirs += ($env:PATH -split ';') | Where-Object {
+$pathDirs = @(($env:PATH -split ';') | Where-Object {
     $_ -and (Test-Path $_) -and -not ((Resolve-Path $_).Path.StartsWith($windowsDir, [StringComparison]::OrdinalIgnoreCase))
-}
+})
+# The redistributable Swift runtime (the directory holding swiftCore.dll) wins over
+# copies of the same DLLs in the toolchain directory.
+$runtimeDirs = @($pathDirs | Where-Object { Test-Path (Join-Path $_ "swiftCore.dll") })
+$searchDirs = @((Split-Path $exe)) + $runtimeDirs + @($pathDirs | Where-Object { $runtimeDirs -notcontains $_ })
+Write-Host "Swift runtime: $($runtimeDirs -join ', ')"
 
 $vcRuntimeNames = '^(vcruntime140(_1)?|msvcp140(_1|_2|_atomic_wait|_codecvt_ids)?|concrt140|vccorlib140)\.dll$'
 $vcRedistDir = $null
