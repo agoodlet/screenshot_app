@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Superseded branch/PR runs are cancelled; tag and release runs always finish.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request' }}
+
+env:
+  SWIFT_VERSION: swift-6.4.2-release
+  SWIFT_BUILD: 6.4.2-RELEASE
+
+jobs:
+  macos:
+    name: macOS (core + app)
+    # Pushes already build every branch; only build PRs coming from forks.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          xcode-select -p
+          swift --version
+
+      - name: Unit tests (ScreenshotCore)
+        run: swift test
+
+      - name: Build the .app with Command Line Tools only
+        # Same script the owner uses, ad-hoc signed (no SIGN_IDENTITY on CI).
+        # DEVELOPER_DIR points xcrun/swift at the CLT instead of Xcode.
+        run: |
+          if [ -d /Library/Developer/CommandLineTools/usr/bin ]; then
+            export DEVELOPER_DIR=/Library/Developer/CommandLineTools
+          else
+            echo "::warning::Command Line Tools not found on this runner; building with Xcode's toolchain"
+          fi
+          swift --version
+          ./scripts/build.sh 2>&1 | tee build.log
+          if grep -E "warning:" build.log; then
+            echo "::warning::The macOS build printed compiler warnings (see above)"
+          fi
+          plutil -p build/ScreenshotApp.app/Contents/Info.plist
+          file build/ScreenshotApp.app/Contents/MacOS/ScreenshotApp
+
+  windows:
+    name: Windows (core + app)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: compnerd/gha-setup-swift@v0.5.1
+        with:
+          swift-version: ${{ env.SWIFT_VERSION }}
+          swift-build: ${{ env.SWIFT_BUILD }}
+          cache: true
+
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: swift --version
+
+      - name: Unit tests (ScreenshotCore)
+        run: swift test
+
+      - name: Build
+        run: swift build -c release
+
+      - name: Probe
+        shell: pwsh
+        run: |
+          $bin = swift build -c release --show-bin-path
+          $p = Start-Process -FilePath "$bin\ScreenshotApp.exe" -ArgumentList "$PWD\probe.txt" -Wait -PassThru
+          "exit code: $($p.ExitCode)"
+          Get-Content probe.txt
