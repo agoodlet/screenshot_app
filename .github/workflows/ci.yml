@@ -1,0 +1,198 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Superseded branch/PR runs are cancelled; tag and release runs always finish.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request' }}
+
+env:
+  SWIFT_VERSION: swift-6.4.2-release
+  SWIFT_BUILD: 6.4.2-RELEASE
+
+jobs:
+  macos:
+    name: macOS (core + app)
+    # Pushes already build every branch; only build PRs coming from forks.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          xcode-select -p
+          swift --version
+
+      - name: Unit tests (ScreenshotCore)
+        run: swift test
+
+      - name: Build the .app with Command Line Tools only
+        # Same script the owner uses, ad-hoc signed (no SIGN_IDENTITY on CI).
+        # DEVELOPER_DIR points xcrun/swift at the CLT instead of Xcode.
+        run: |
+          if [ -d /Library/Developer/CommandLineTools/usr/bin ]; then
+            export DEVELOPER_DIR=/Library/Developer/CommandLineTools
+          else
+            echo "::warning::Command Line Tools not found on this runner; building with Xcode's toolchain"
+          fi
+          swift --version
+          ./scripts/build.sh 2>&1 | tee build.log
+          if grep -E "warning:" build.log; then
+            echo "::warning::The macOS build printed compiler warnings (see above)"
+          fi
+          plutil -p build/ScreenshotApp.app/Contents/Info.plist
+          file build/ScreenshotApp.app/Contents/MacOS/ScreenshotApp
+
+  windows:
+    name: Windows (core + app)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: compnerd/gha-setup-swift@v0.5.1
+        with:
+          swift-version: ${{ env.SWIFT_VERSION }}
+          swift-build: ${{ env.SWIFT_BUILD }}
+          cache: true
+
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: swift --version
+
+      - name: Unit tests (ScreenshotCore)
+        run: swift test
+
+      - name: Build
+        run: swift build -c release
+
+      - name: Package
+        id: package
+        shell: pwsh
+        env:
+          EVENT: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          $version = if ($env:EVENT -eq "release") { $env:RELEASE_TAG }
+                     elseif ($env:REF_TYPE -eq "tag") { $env:REF_NAME }
+                     else { "dev-" + $env:SHA.Substring(0, 7) }
+          $bin = swift build -c release --show-bin-path
+          ./scripts/package-windows.ps1 -BinPath $bin -OutDir dist -Version $version
+
+      - name: Self-test the packaged exe on a clean PATH
+        # Unzips the artifact and runs it with only the Windows directories on PATH,
+        # as on a machine without Swift. --self-test drives the real editor, overlay
+        # and colour-picker windows and writes report.txt and screenshots.
+        shell: pwsh
+        env:
+          ZIP: ${{ steps.package.outputs.zip }}
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP "clean"
+          Expand-Archive -Path $env:ZIP -DestinationPath $root -Force
+          $app = Join-Path $root "ScreenshotApp\ScreenshotApp.exe"
+          $out = Join-Path $PWD "selftest"
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $p = Start-Process -FilePath $app -ArgumentList @("--self-test", "`"$out`"") -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "Self-test timed out" }
+          $code = $p.ExitCode
+          "Exit code: $code (0x{0:X8})" -f $code
+          $report = Join-Path $out "report.txt"
+          if (Test-Path $report) { Get-Content $report } else { "No report.txt (0xC0000135 means a DLL is missing)" }
+          $crash = Join-Path $out "crash.txt"
+          if (Test-Path $crash) { Get-Content $crash }
+          if ($code -ne 0) { throw "Self-test failed" }
+
+      - name: Diagnose a self-test failure (debug build under cdb)
+        if: failure() && steps.package.outputs.zip != ''
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          swift build -c debug
+          $bin = swift build -c debug --show-bin-path
+          $cdb = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $cdb) { "cdb.exe not found"; exit 0 }
+          & $cdb.FullName -G -lines -y "$bin" -c "g; .ecxr; kn 40; q" "$bin\ScreenshotApp.exe" --self-test "$PWD\selftest-debug"
+          Get-Content selftest-debug\report.txt -ErrorAction SilentlyContinue
+          exit 0
+
+      - name: Startup smoke test
+        # Normal launch: must stay running (tray icon, hotkey) and create its config.
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:RUNNER_TEMP "clean\ScreenshotApp\ScreenshotApp.exe"
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:APPDATA = Join-Path $env:RUNNER_TEMP "appdata"
+          New-Item -ItemType Directory -Force -Path $env:APPDATA | Out-Null
+          $p = Start-Process -FilePath $app -PassThru
+          $null = $p.Handle
+          Start-Sleep -Seconds 8
+          if ($p.HasExited) { throw ("Exited early with code 0x{0:X8}" -f $p.ExitCode) }
+          $config = Join-Path $env:APPDATA "ScreenshotApp\config.json"
+          if (-not (Test-Path $config)) { Stop-Process -Id $p.Id -Force; throw "config.json was not created" }
+          Get-Content $config
+          Stop-Process -Id $p.Id -Force
+          "Still running after 8 s; config created."
+
+      - name: Upload the Windows zip
+        if: always() && steps.package.outputs.zip != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScreenshotApp-windows-x64
+          path: dist/*.zip
+          if-no-files-found: error
+
+      - name: Upload self-test report and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-self-test
+          path: |
+            selftest/
+            selftest-debug/
+          if-no-files-found: ignore
+
+  release:
+    name: Attach the Windows zip to the release
+    needs: windows
+    if: github.event_name == 'release' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.event.release.tag_name || github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ScreenshotApp-windows-x64
+          path: dist
+
+      - name: Upload release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+        run: |
+          ls -l dist
+          if gh release view "$TAG" --repo "$REPO" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.zip --repo "$REPO" --clobber
+          else
+            echo "::notice::No GitHub release for $TAG yet; the zip is attached when a release for this tag is published."
+          fi

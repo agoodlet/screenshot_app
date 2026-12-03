@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import ScreenshotCore
 
 /// Registers one system-wide hotkey with the Carbon Event Manager, and can swap it
 /// for another at runtime (Reload Config).
@@ -34,7 +35,7 @@ final class HotKeyManager {
         // Carbon matches the combo system-wide and posts kEventHotKeyPressed to our target.
         let hotKeyID = EventHotKeyID(signature: Self.signature, id: 1)
         var ref: EventHotKeyRef?
-        let status = RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers, hotKeyID,
+        let status = RegisterEventHotKey(shortcut.keyCode, shortcut.carbonModifiers, hotKeyID,
                                          GetApplicationEventTarget(), 0, &ref)
         if status == noErr {
             hotKeyRef = ref

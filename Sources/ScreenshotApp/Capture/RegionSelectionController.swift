@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import ScreenshotCore
 
 /// Puts a dimmed overlay window on every screen, lets the user drag a rectangle
 /// on one of them, and reports the result as a CaptureRequest (or nil if cancelled).
@@ -61,10 +62,7 @@ final class RegionSelectionController {
                           width: viewRect.width,
                           height: viewRect.height)
         // Snap to whole device pixels so the captured image isn't resampled.
-        rect = CGRect(x: (rect.minX * scale).rounded(.down) / scale,
-                      y: (rect.minY * scale).rounded(.down) / scale,
-                      width: (rect.width * scale).rounded() / scale,
-                      height: (rect.height * scale).rounded() / scale)
+        rect = RegionSelection.snapToPixels(rect, scale: scale)
 
         end(with: CaptureRequest(displayID: displayID, rect: rect, scale: scale))
     }
